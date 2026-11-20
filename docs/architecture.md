@@ -10,17 +10,17 @@ The synthesis engine processes structured Markdown into segmented audio units, p
 
 ```mermaid
 flowchart TD
-    Raw["Raw Markdown File"] --> AstSplit["Markdown AST Parser\n(Headings & Paragraphs)"]
-    AstSplit --> HeadingScan["Extract Chapter/Section Boundaries"]
-    AstSplit --> Sanitizer["LaTeX/Math & Code Sanitization"]
+    Raw["Raw Markdown File"] --> AstSplit["Markdown AST Parser (Headings and Paragraphs)"]
+    AstSplit --> HeadingScan["Extract Chapter and Section Boundaries"]
+    AstSplit --> Sanitizer["LaTeX, Math, and Code Sanitization"]
     
-    Sanitizer --> ChunkAlgo["Sentence-Boundary Chunking\n(Target: ~2,500 chars)"]
+    Sanitizer --> ChunkAlgo["Sentence-Boundary Chunking (Target: ~2,500 chars)"]
     
-    ChunkAlgo --> AsyncBatch["Async TTS Dispatcher\n(Edge-TTS WebSocket Stream)"]
+    ChunkAlgo --> AsyncBatch["Async TTS Dispatcher (Edge-TTS WebSocket Stream)"]
     AsyncBatch --> RetryHandler{"Payload Error or Timeout?"}
-    RetryHandler -- Yes --> Backoff["Exponential Backoff Retry\n(Max 4 attempts)"]
+    RetryHandler -- Yes --> Backoff["Exponential Backoff Retry (Max 4 attempts)"]
     Backoff --> AsyncBatch
-    RetryHandler -- No --> AudioBuffers["Raw Opus/MP3 Audio Segments"]
+    RetryHandler -- No --> AudioBuffers["Raw Opus / MP3 Audio Segments"]
     
     AudioBuffers --> SectionConcat["Section Audio Concatenation"]
     HeadingScan --> ChapterCalc["Calculate Millisecond Chapter Offsets"]
@@ -28,8 +28,8 @@ flowchart TD
     SectionConcat --> FFMux["FFmpeg Container Muxer"]
     ChapterCalc --> FFMux
     
-    FFMux --> M4BOut["M4B Container\n(AAC 64k + QuickTime Tags)"]
-    FFMux --> MP3Out["MP3 Series\n(LAME 64k + ID3v2 Tags)"]
+    FFMux --> M4BOut["M4B Container (AAC 64k + QuickTime Tags)"]
+    FFMux --> MP3Out["MP3 Series (LAME 64k + ID3v2 Tags)"]
 ```
 
 ---
@@ -82,12 +82,12 @@ When compiling an entire course companion or textbook series, individual chapter
 
 ```mermaid
 flowchart LR
-    Ch1["Chapter 1 Audio\n(00:00 - 14:32)"] --> Scan["Duration & Tag Inspector\n(ffprobe)"]
-    Ch2["Chapter 2 Audio\n(00:00 - 18:45)"] --> Scan
-    Ch3["Chapter 3 Audio\n(00:00 - 12:10)"] --> Scan
+    Ch1["Chapter 1 Audio (00:00 - 14:32)"] --> Scan["Duration and Tag Inspector (ffprobe)"]
+    Ch2["Chapter 2 Audio (00:00 - 18:45)"] --> Scan
+    Ch3["Chapter 3 Audio (00:00 - 12:10)"] --> Scan
     
-    Scan --> OffsetCalc["Cumulative Offset Calculator\nCh1: 00:00\nCh2: 14:32\nCh3: 33:17"]
-    Cover["Cover Artwork\n(cover.png)"] --> Packager["Master Muxer & Tag Injector"]
+    Scan --> OffsetCalc["Cumulative Offset Calculator (Ch1: 00:00, Ch2: 14:32, Ch3: 33:17)"]
+    Cover["Cover Artwork (cover.png)"] --> Packager["Master Muxer and Tag Injector"]
     OffsetCalc --> Packager
     
     Packager --> MasterM4B["Master_Companion.m4b"]
