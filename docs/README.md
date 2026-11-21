@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="assets/banner.png" alt="Norse Skald reciting oral sagas with harp in a Viking mead hall" width="100%" />
-</p>
+<img src="assets/banner.png" alt="Norse Skald reciting oral sagas with harp in a Viking mead hall" width="100%" />
 
 # Skald 🎙️
 
