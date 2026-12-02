@@ -1,6 +1,6 @@
 - **Overview**
   - [Introduction](README.md)
-  - [Why Skald?](README.md#why-skald-the-lore)
+  - [Why Skald?](README.md#why-skald)
   - [Core Features](README.md#core-features)
   - [Pipeline Flow](README.md#pipeline-flow)
 

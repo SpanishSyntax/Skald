@@ -11,7 +11,7 @@ Skald is a Frost-native neural speech synthesizer, oral companion compiler, and 
 
 ---
 
-## Why "Skald"? (The Lore)
+## Why "Skald"?
 
 > **skald** (`/skɑːld/`) — *noun:* An ancient Norse poet, scholar, and oral historian who recited complex sagas, tactical lineages, and epic poetry by the longhouse hearth during sunless polar winters.
 
