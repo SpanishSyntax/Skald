@@ -33,6 +33,83 @@ except ImportError:
     encode_toon = None  # type: ignore
 
 
+_SUBCOMMANDS = frozenset({"narrate", "recite", "stitch", "voices", "inspect", "mcp"})
+
+
+def _help_kwargs() -> dict[str, Any]:
+    """Return canonical keyword arguments for Prism help rendering."""
+    return {
+        "tagline": "Arctic Oral Companion & Multi-Chapter M4B Audiobook Compiler",
+        "version": __version__,
+        "usage": [
+            "skald <command> [options]",
+            "skald narrate <transcript.md> [--voice VOICE] [--rate RATE]",
+            "skald stitch <inputs...> [-o OUTPUT.m4b] [--title TITLE]",
+            "skald voices [--locale LOCALE] [--gender GENDER] [--pick]",
+            "skald inspect <audiobook.m4b>",
+            "skald mcp",
+        ],
+        "commands": [
+            ("narrate, recite", "Synthesize a markdown transcript into M4B/MP3"),
+            ("stitch", "Stitch multiple chapter audio files into a master M4B"),
+            ("voices", "Query, list, or interactively pick neural TTS voices"),
+            ("inspect", "Inspect metadata and chapter structure of an M4B file"),
+            ("mcp", "Run Model Context Protocol (MCP) stdio server"),
+        ],
+        "options": [
+            ("-A, --agent", "Compact machine/agent friendly output mode"),
+            ("--json", "Structured JSON output mode"),
+            ("--toon", "Token-Oriented Object Notation (TOON) output mode"),
+            ("--client", "Machine client mode (alias for --agent)"),
+            ("--color MODE", "Color output mode: auto, always, never"),
+            ("--no-color", "Disable colored output"),
+            ("-h, --help", "Show this help message and exit"),
+            ("-V, --version", "Show version information and exit"),
+        ],
+        "examples": [
+            ("skald voices --locale en-US", "List English neural voices in a table"),
+            ("skald voices --pick", "Interactively fuzzy-search and pick a voice"),
+            ("skald narrate chapter01.md --voice en-US-GuyNeural", "Synthesize chapter audio"),
+            ("skald stitch chapters/ -o Course.m4b --mp3", "Assemble master M4B & MP3"),
+            ("skald inspect Course.m4b", "Inspect audiobook metadata and duration"),
+        ],
+    }
+
+
+def get_usage() -> str:
+    """Return the Prism-styled help and usage guide for Skald."""
+    return ui.render_help(**_help_kwargs())
+
+
+def print_usage() -> None:
+    """Print the Prism-styled help and usage guide for Skald."""
+    if hasattr(ui, "print_help"):
+        ui.print_help(**_help_kwargs())
+    else:
+        print(get_usage(), end="")
+
+
+def _pick_voice_from_list(voices: list[dict[str, Any]]) -> str | None:
+    """Interactively fuzzy-pick a neural voice using Prism v0.2 searchbox (or select fallback)."""
+    if not voices:
+        return None
+    options = [
+        (
+            v["name"],
+            f"{v['name']} [{v['locale']}] ({v['gender']})",
+            v["friendly"],
+        )
+        for v in voices
+    ]
+    if hasattr(ui, "searchbox"):
+        return ui.searchbox(
+            title="Select Skald Neural Voice",
+            options=options,
+            placeholder="Type locale, gender, or voice name...",
+        )
+    return ui.select("Select Skald Neural Voice:", options)
+
+
 def format_duration(seconds: float) -> str:
     """Format seconds into HH:MM:SS or MM:SS string."""
     mins, secs = divmod(int(seconds), 60)
@@ -66,7 +143,7 @@ def output_structured_data(data: dict[str, Any], args: argparse.Namespace) -> in
 
 
 def cmd_voices(args: argparse.Namespace) -> int:
-    """List available neural voices."""
+    """List available neural voices, or interactively fuzzy-pick one."""
     if not (getattr(args, "json", False) or getattr(args, "agent", False)):
         ui.info("Querying neural speech voices from Microsoft Azure / Edge-TTS...")
 
@@ -79,6 +156,32 @@ def cmd_voices(args: argparse.Namespace) -> int:
             render_error_panel("Voice Discovery Failed", str(e))
         return 1
 
+    if getattr(args, "pick", False):
+        if not voices:
+            err = "No neural voices matched the specified filters."
+            if getattr(args, "json", False) or getattr(args, "agent", False):
+                print(json.dumps({"status": "error", "error": err}))
+            else:
+                ui.warn(err)
+            return 1
+
+        chosen = _pick_voice_from_list(voices)
+        if chosen is None:
+            return 0
+
+        matched = next((v for v in voices if v["name"] == chosen), None)
+        pick_payload = {
+            "status": "ok",
+            "voice": chosen,
+            "details": matched,
+        }
+        if output_structured_data(pick_payload, args) == 0:
+            return 0
+
+        ui.success(f"Selected voice: {chosen}")
+        ui.info(f"Use with: skald narrate <transcript.md> --voice {chosen}")
+        return 0
+
     payload = {
         "status": "ok",
         "total_voices": len(voices),
@@ -89,12 +192,44 @@ def cmd_voices(args: argparse.Namespace) -> int:
     if output_structured_data(payload, args) == 0:
         return 0
 
+    displayed = voices[: args.limit]
+    if hasattr(ui, "table"):
+        if displayed:
+            voice_rows = [
+                [v["name"], v["locale"], v["gender"], v["friendly"]]
+                for v in displayed
+            ]
+            ui.table(
+                headers=["Short Name", "Locale", "Gender", "Description"],
+                rows=voice_rows,
+                title=f"Skald Neural Voices ({len(displayed)} of {len(voices)})",
+                border_color="0;36",
+            )
+            if len(voices) > args.limit:
+                ui.info(
+                    f"... and {len(voices) - args.limit} more voices (use --limit to show more)"
+                )
+        else:
+            ui.warn("No neural voices matched the specified filters.")
+
+        rec_rows = [
+            [k, v["short_name"], v["gender"], v["description"]]
+            for k, v in RECOMMENDED_VOICES.items()
+        ]
+        ui.table(
+            headers=["Preset", "Short Name", "Gender", "Description"],
+            rows=rec_rows,
+            title="Recommended Arctic Narrators",
+            border_color="0;36",
+        )
+        return 0
+
     lines = [
         f"{ui.bold('Short Name'):<32} {ui.bold('Locale'):<10} {ui.bold('Gender'):<8} {ui.bold('Description')}",
         "─" * 74,
     ]
 
-    for v in voices[: args.limit]:
+    for v in displayed:
         lines.append(
             f"{v['name']:<32} {v['locale']:<10} {v['gender']:<8} {v['friendly'][:22]}"
         )
@@ -140,9 +275,25 @@ def cmd_narrate(args: argparse.Namespace) -> int:
         Path(args.output_dir).resolve() if args.output_dir else transcript_file.parent
     )
 
+    selected_voice = args.voice
+    if getattr(args, "pick_voice", False):
+        try:
+            voices = asyncio.run(query_voices())
+        except Exception as e:
+            if getattr(args, "json", False) or getattr(args, "agent", False):
+                print(json.dumps({"status": "error", "error": str(e)}))
+            else:
+                render_error_panel("Voice Discovery Failed", str(e))
+            return 1
+
+        chosen = _pick_voice_from_list(voices)
+        if chosen is None:
+            return 0
+        selected_voice = chosen
+
     if not (getattr(args, "json", False) or getattr(args, "agent", False)):
         ui.info(f"Synthesizing transcript: {ui.bold(transcript_file.name)}")
-        ui.info(f"Voice: {ui.cyan(args.voice)} | Rate: {args.rate}")
+        ui.info(f"Voice: {ui.cyan(selected_voice)} | Rate: {args.rate}")
 
     def progress(msg: str, current: int, total: int) -> None:
         if not (getattr(args, "json", False) or getattr(args, "agent", False)):
@@ -154,7 +305,7 @@ def cmd_narrate(args: argparse.Namespace) -> int:
             synthesize_transcript(
                 transcript_path=transcript_file,
                 output_dir=out_dir,
-                voice=args.voice,
+                voice=selected_voice,
                 rate=args.rate,
                 progress_callback=progress,
             )
@@ -348,6 +499,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"skald {__version__}")
         return 0
 
+    has_subcommand = any(a in _SUBCOMMANDS for a in raw_args)
+    if not has_subcommand and any(a in ("-h", "--help", "help") for a in raw_args):
+        print_usage()
+        return 0
+
     parent_parser = argparse.ArgumentParser(add_help=False)
     add_color_args(parent_parser)
     add_agent_args(parent_parser)
@@ -375,6 +531,11 @@ def main(argv: list[str] | None = None) -> int:
         "--voice",
         default="en-US-GuyNeural",
         help="Neural TTS voice (default: en-US-GuyNeural)",
+    )
+    p_narrate.add_argument(
+        "--pick-voice",
+        action="store_true",
+        help="Interactively fuzzy-pick a neural TTS voice before synthesizing",
     )
     p_narrate.add_argument(
         "--rate", default="+0%", help="Speech rate adjustment (e.g. +5%%, -10%%)"
@@ -421,6 +582,12 @@ def main(argv: list[str] | None = None) -> int:
     p_voices.add_argument(
         "--limit", type=int, default=25, help="Maximum voices to display (default: 25)"
     )
+    p_voices.add_argument(
+        "--pick",
+        "-p",
+        action="store_true",
+        help="Interactively fuzzy-pick a neural voice from matching results",
+    )
 
     # inspect
     p_inspect = subparsers.add_parser(
@@ -438,7 +605,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if not args.subcommand:
-        parser.print_help()
+        print_usage()
         return 0
 
     if args.subcommand in ("narrate", "recite"):

@@ -29,9 +29,21 @@ from prism import (
 )
 
 try:
-    from prism import get_toon_env
+    from prism import (
+        HelpBuilder,
+        encode_toon,
+        get_toon_env,
+        render_status_card,
+        render_table,
+        searchbox,
+    )
 except ImportError:
+    HelpBuilder = None  # type: ignore
+    encode_toon = None  # type: ignore
     get_toon_env = None  # type: ignore
+    render_status_card = None  # type: ignore
+    render_table = None  # type: ignore
+    searchbox = None  # type: ignore
 
 ui = UI(app_name="skald", icon="🎙️", badge_color="1;36")
 
@@ -47,9 +59,13 @@ __all__ = [
     "apply_color_args",
     "handle_color_args",
     "handle_version_arg",
+    "HelpBuilder",
     "render_help",
     "render_panel",
     "render_error_panel",
+    "render_status_card",
+    "render_table",
+    "searchbox",
     "prompt_input",
     "confirm_input",
     "select_menu",
@@ -60,4 +76,6 @@ __all__ = [
     "get_terminal_columns",
     "get_agent_env",
     "get_json_env",
+    "get_toon_env",
+    "encode_toon",
 ]
