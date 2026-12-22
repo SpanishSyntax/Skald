@@ -19,11 +19,9 @@
     systems = flake-utils.lib.defaultSystems;
   in
     flake-utils.lib.eachSystem systems (system: let
-      pkgs = import nixpkgs {
-        inherit system;
-        overlays = [prism.overlays.default];
-      };
+      pkgs = nixpkgs.legacyPackages.${system};
       lib = pkgs.lib;
+      prismPkg = prism.packages.${system}.default;
 
       skaldPackage = pkgs.python3Packages.buildPythonApplication {
         pname = "skald";
@@ -36,7 +34,7 @@
         ];
 
         propagatedBuildInputs = [
-          pkgs.python3Packages.prism
+          prismPkg
           pkgs.python3Packages.edge-tts
           pkgs.python3Packages.mutagen
           pkgs.python3Packages.pydub
@@ -86,7 +84,7 @@
           (pkgs.python3.withPackages (ps: [
             ps.setuptools
             ps.pytest
-            ps.prism
+            prismPkg
             ps.edge-tts
             ps.mutagen
             ps.pydub
